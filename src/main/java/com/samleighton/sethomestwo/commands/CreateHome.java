@@ -1,3 +1,4 @@
+
 package com.samleighton.sethomestwo.commands;
 
 import com.samleighton.sethomestwo.dao.Dao;
@@ -37,17 +38,18 @@ public class CreateHome implements CommandExecutor {
 
         Player player = (Player) commandSender;
         Location playerLocation = player.getLocation();
-        Dao<Home> homesDao = new HomesDao();
+        HomesDao homesDao = new HomesDao();
 
         // Permission guard
-        if(!player.hasPermission("sh2.create-home")){
+        if (!player.hasPermission("sh2.create-home")) {
             ChatUtils.invalidPermissions(player);
             return true;
         }
 
         // Guard to check if player has exceeded the max number of homes
-        if (this.maxHomesReached(player, homesDao)){
-            String errorMessage = ConfigUtil.getConfig().getString("maxHomesReached", UserError.MAX_HOMES.getValue());
+        if (this.maxHomesReached(player, homesDao)) {
+            String errorMessage = ConfigUtil.getConfig().getString(
+                    "maxHomesReached", UserError.MAX_HOMES.getValue());
             ChatUtils.sendError(player, errorMessage);
             return true;
         }
@@ -55,20 +57,24 @@ public class CreateHome implements CommandExecutor {
         String playerDimension = player.getWorld().getEnvironment().toString();
 
         // Check if player is in a blacklisted dimension before creating home
-        if (!player.hasPermission("sh2.bypass-blacklist") && ServerUtil.isWorldBlacklisted(player.getWorld())) {
-            String errorMessage = ConfigUtil.getConfig().getString("dimensionBlacklisted", UserError.DIMENSION_IS_BLACKLISTED.getValue());
+        if (!player.hasPermission("sh2.bypass-blacklist")
+                && ServerUtil.isWorldBlacklisted(player.getWorld())) {
+            String errorMessage = ConfigUtil.getConfig().getString(
+                    "dimensionBlacklisted", UserError.DIMENSION_IS_BLACKLISTED.getValue());
             ChatUtils.sendError(player, errorMessage);
             return true;
         }
 
-        // Extract parameters from command arguments. A bare command is the v1
-        // form, naming the home rather than erroring.
-        String homeName = HomeNameValidator.normalise(
-                args.length < 1 ? HomesUtil.DEFAULT_HOME_NAME : args[0]);
+        // Automatically name homes when no name is provided
+        String homeName;
 
-        // The same shape rules the GUI rename applies. A double space yields an
-        // empty first argument, and an empty name leaves a home that no command
-        // can address, so none can delete it either.
+        if (args.length < 1) {
+            homeName = nextAvailableHomeName(player, homesDao);
+        } else {
+            homeName = HomeNameValidator.normalise(args[0]);
+        }
+
+        // Validate home name
         int maxNameLength = ConfigUtil.getConfig().getInt("maxHomeNameLength", 32);
 
         switch (HomeNameValidator.validate(homeName, maxNameLength)) {
@@ -91,7 +97,9 @@ public class CreateHome implements CommandExecutor {
         if (args.length > 1) {
             String candidate = args[1];
 
-            if (candidate.isEmpty() || candidate.equalsIgnoreCase("d") || candidate.equalsIgnoreCase("default")) {
+            if (candidate.isEmpty()
+                    || candidate.equalsIgnoreCase("d")
+                    || candidate.equalsIgnoreCase("default")) {
                 mat = defaultHomeItem();
                 descriptionStart = 2;
             } else {
@@ -103,21 +111,23 @@ public class CreateHome implements CommandExecutor {
             }
         }
 
-        // An argument 2 that names no item is description text, not an error, so
-        // that the v1 form "/sethome base my main base" still works.
-        if (mat == null) mat = defaultHomeItem();
+        // An argument 2 that names no item is description text, not an error
+        if (mat == null) {
+            mat = defaultHomeItem();
+        }
 
         String material = mat.name();
 
         String description = null;
         if (args.length > descriptionStart) {
-            description = String.join(" ", Arrays.copyOfRange(args, descriptionStart, args.length));
+            description = String.join(
+                    " ", Arrays.copyOfRange(args, descriptionStart, args.length));
         }
 
         // Duplicate name guard
-        HomesDao homesLookup = new HomesDao();
-        if (homesLookup.nameExists(player.getUniqueId(), homeName, null)) {
-            String duplicateMessage = ConfigUtil.getConfig().getString("duplicateHomeName", UserError.DUPLICATE_HOME_NAME.getValue());
+        if (homesDao.nameExists(player.getUniqueId(), homeName, null)) {
+            String duplicateMessage = ConfigUtil.getConfig().getString(
+                    "duplicateHomeName", UserError.DUPLICATE_HOME_NAME.getValue());
             ChatUtils.sendError(player, String.format(duplicateMessage, homeName));
             return true;
         }
@@ -133,67 +143,106 @@ public class CreateHome implements CommandExecutor {
         ));
 
         if (!created) {
-            Bukkit.getLogger().severe(String.format("Failed to create home for player %s in the database.", player.getUniqueId()));
+            Bukkit.getLogger().severe(String.format(
+                    "Failed to create home for player %s in the database.",
+                    player.getUniqueId()));
             ChatUtils.sendError(player, "There was an issue creating your home.");
             return true;
         }
 
-        String message = ConfigUtil.getConfig().getString("homeCreated", UserSuccess.HOME_CREATED.getValue());
+        String message = ConfigUtil.getConfig().getString(
+                "homeCreated", UserSuccess.HOME_CREATED.getValue());
         ChatUtils.sendSuccess(player, String.format(message, homeName, material));
         return true;
     }
 
-    private boolean maxHomesReached(Player player, Dao<Home> homesDao){
-        if (player.hasPermission("sh2.bypass-max-homes")) return false;
+    /**
+     * Finds the first available automatic home name.
+     * Examples: Home 1, Home 2, Home 3.
+     */
+    private String nextAvailableHomeName(Player player, HomesDao homesDao) {
+        int number = 1;
+        String homeName;
+
+        do {
+            homeName = "Home " + number;
+            number++;
+        } while (homesDao.nameExists(player.getUniqueId(), homeName, null));
+
+        return homeName;
+    }
+
+    private boolean maxHomesReached(Player player, Dao<Home> homesDao) {
+        if (player.hasPermission("sh2.bypass-max-homes")) {
+            return false;
+        }
 
         boolean isMaxHomesEnabled = ConfigUtil.getConfig().getBoolean("maxHomeEnabled", false);
-        if (!isMaxHomesEnabled) return false;
+        if (!isMaxHomesEnabled) {
+            return false;
+        }
 
         String maxHomesType = ConfigUtil.getConfig().getString("maxHomesType", "singular");
         int maxHomesAllowed = -1;
 
-        switch (maxHomesType){
+        switch (maxHomesType) {
             case "singular":
                 maxHomesAllowed = ConfigUtil.getConfig().getInt("maxHomes", -1);
                 break;
+
             case "groups":
-                // LuckPerms is a soft dependency; without it group limits cannot be resolved
+                // LuckPerms is a soft dependency
                 if (!Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) {
-                    Bukkit.getLogger().warning("maxHomesType is 'groups' but LuckPerms is not installed. Max homes limit will not be enforced.");
+                    Bukkit.getLogger().warning(
+                            "maxHomesType is 'groups' but LuckPerms is not installed. Max homes limit will not be enforced.");
                     break;
                 }
-                ConfigurationSection maxHomesSection = ConfigUtil.getConfig().getConfigurationSection("maxHomes");
+
+                ConfigurationSection maxHomesSection =
+                        ConfigUtil.getConfig().getConfigurationSection("maxHomes");
+
                 Map<String, Integer> maxHomesMap = new HashMap<>();
-                for(String key : Objects.requireNonNull(maxHomesSection).getKeys(false)){
-                    maxHomesMap.put(key, ConfigUtil.getConfig().getInt("maxHomes."+key));
+
+                for (String key : Objects.requireNonNull(maxHomesSection).getKeys(false)) {
+                    maxHomesMap.put(key, ConfigUtil.getConfig().getInt("maxHomes." + key));
                 }
 
-                if (maxHomesMap.isEmpty()) break;
+                if (maxHomesMap.isEmpty()) {
+                    break;
+                }
 
                 LuckPerms lpApi = LuckPermsProvider.get();
                 User user = lpApi.getUserManager().getUser(player.getUniqueId());
                 String primaryGroup = Objects.requireNonNull(user).getPrimaryGroup();
-                if (!maxHomesMap.containsKey(primaryGroup)) break;
+
+                if (!maxHomesMap.containsKey(primaryGroup)) {
+                    break;
+                }
 
                 maxHomesAllowed = maxHomesMap.get(primaryGroup);
                 break;
         }
 
-        if (maxHomesAllowed == -1) return false;
+        if (maxHomesAllowed == -1) {
+            return false;
+        }
 
-        int playersHomeCount = HomesUtil.getPlayerHomesCount(homesDao, player.getUniqueId());
+        int playersHomeCount = HomesUtil.getPlayerHomesCount(
+                homesDao, player.getUniqueId());
+
         return playersHomeCount >= maxHomesAllowed;
     }
 
     /**
-     * The icon a home takes when none is given. A configured value that names no
-     * item falls back to white wool, because a non-item material stored as an
-     * icon makes HomesGui throw when it builds the ItemStack.
+     * The icon a home takes when none is given.
+     * Falls back to white wool if the configured material is invalid.
      */
     private static Material defaultHomeItem() {
         Material configured = Material.matchMaterial(
                 ConfigUtil.getConfig().getString("defaultHomeItem", "white_wool"));
 
-        return configured != null && configured.isItem() ? configured : Material.WHITE_WOOL;
+        return configured != null && configured.isItem()
+                ? configured
+                : Material.WHITE_WOOL;
     }
 }
