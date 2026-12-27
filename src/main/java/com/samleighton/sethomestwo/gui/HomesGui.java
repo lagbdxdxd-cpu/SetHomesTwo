@@ -27,7 +27,6 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 
@@ -65,7 +64,6 @@ public class HomesGui implements GuiScreen {
             return;
         }
 
-        // Cast to double BEFORE division so partial pages are counted.
         maxPages = Math.max(
                 1,
                 (int) Math.ceil((double) homes.size() / INVENTORY_SLOTS_AVAILABLE)
@@ -89,7 +87,6 @@ public class HomesGui implements GuiScreen {
         }
     }
 
-    @Override
     public void displayInventory(Player player) {
         inv.clear();
 
@@ -113,7 +110,6 @@ public class HomesGui implements GuiScreen {
         for (Home home : homesForDisplay) {
             Material homeMaterial = Material.matchMaterial(home.getMaterial());
 
-            // Use a safe default if the saved material is invalid.
             if (homeMaterial == null || !homeMaterial.isItem()) {
                 homeMaterial = Material.WHITE_WOOL;
             }
@@ -196,7 +192,6 @@ public class HomesGui implements GuiScreen {
             lore.add(ChatColor.GRAY.toString());
         }
 
-        // Display all three coordinates.
         lore.add(
                 ChatColor.GRAY + "X: " + ChatColor.WHITE
                         + (int) Math.floor(home.getX())
