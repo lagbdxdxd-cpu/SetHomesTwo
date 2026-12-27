@@ -1,3 +1,4 @@
+
 package com.samleighton.sethomestwo.gui;
 
 import com.samleighton.sethomestwo.SetHomesTwo;
@@ -36,15 +37,12 @@ public class HomesGui implements GuiScreen {
     private final String defaultNextPageMaterial = "green_stained_glass_pane";
     private final String defaultManageHomeHint = "&7Right click to edit home";
 
-    // True when this screen is the viewer's own home list; false for the
-    // admin view of another player's homes (GetPlayerHomes), where the
-    // right-click management submenu must not be offered.
+    // True when this screen is the viewer's own home list.
     private final boolean isOwnList;
 
     public HomesGui(Player player) {
         String title = ConfigUtil.getConfig().getString("inventoryTitle", "Your homes");
 
-        // Create a 6x9 double chest inventory
         inv = Bukkit.createInventory(player, inventorySize, title);
         this.isOwnList = true;
     }
@@ -56,11 +54,8 @@ public class HomesGui implements GuiScreen {
 
     // Ingest players homes into a hash map of home lists for pagination
     public void setHomes(List<Home> homes) {
-        // Clear any preexisting homes
         pagesMap.clear();
 
-        // Determine slots available. The bottom row is reserved for the page
-        // buttons, so a page holds at most one full inventory minus that row.
         int inventorySlotsAvailable = inventorySize - inventoryWidth;
 
         this.currentPage = 0;
@@ -73,7 +68,6 @@ public class HomesGui implements GuiScreen {
         int pageToBuild = 0;
         int slotIndex = 0;
         for (Home home : homes) {
-            // Roll over before placing, so a page never exceeds the slots it owns.
             if (slotIndex == inventorySlotsAvailable) {
                 slotIndex = 0;
                 pageToBuild++;
@@ -90,7 +84,6 @@ public class HomesGui implements GuiScreen {
     public void displayInventory(Player player) {
         inv.clear();
 
-        // Get homes for current page
         List<Home> homesForDisplay = pagesMap.get(this.currentPage);
 
         if (homesForDisplay == null || homesForDisplay.isEmpty()) {
@@ -99,41 +92,33 @@ public class HomesGui implements GuiScreen {
             return;
         }
 
-        // The hint is only truthful when right-clicking will actually open the
-        // management submenu, which onClick gates on the same two conditions.
         boolean showManageHint = isOwnList && player.hasPermission("sh2.manage-homes");
 
-        // Draw home items in inventory
         for (Home home : homesForDisplay) {
             inv.addItem(createGuiItem(Material.matchMaterial(home.getMaterial()), home, showManageHint));
         }
 
-        // Open inventory without page items
         if (!(maxPages > 1)) {
             player.openInventory(inv);
             return;
         }
 
-        // Build previous page item
         Material backPageMaterial = Material.matchMaterial(ConfigUtil.getConfig().getString("previousPageItem", defaultBackPageMaterial));
         ItemStack prevPageItem = new ItemStack(Objects.requireNonNull(backPageMaterial), 1);
         ItemMeta prevPageItemMeta = prevPageItem.getItemMeta();
         Objects.requireNonNull(prevPageItemMeta).setDisplayName(ChatColor.DARK_RED + "Previous Page");
         prevPageItem.setItemMeta(prevPageItemMeta);
 
-        // Build next page item
         Material nextPageMaterial = Material.matchMaterial(ConfigUtil.getConfig().getString("nextPageItem", defaultNextPageMaterial));
         ItemStack nextPageItem = new ItemStack(Objects.requireNonNull(nextPageMaterial), 1);
         ItemMeta nextPageItemMeta = nextPageItem.getItemMeta();
         Objects.requireNonNull(nextPageItemMeta).setDisplayName(ChatColor.DARK_GREEN + "Next Page");
         nextPageItem.setItemMeta(nextPageItemMeta);
 
-        // Set prev page to bottom left of inventory.
         if (currentPage != 0) {
             inv.setItem(inventorySize - inventoryWidth, prevPageItem);
         }
 
-        // Set next page to bottom right of inventory
         if (currentPage != maxPages - 1) {
             inv.setItem(inventorySize - 1, nextPageItem);
         }
@@ -143,36 +128,49 @@ public class HomesGui implements GuiScreen {
 
     /**
      * Create a new item to be placed in the inventory.
-     *
-     * @param mat,             The material of the item
-     * @param home,            The home designated for this item
-     * @param showManageHint, Whether to append the "right click to edit" lore line
-     * @return ItemStack
      */
     protected ItemStack createGuiItem(final Material mat, @NotNull Home home, boolean showManageHint) {
         ItemStack item = new ItemStack(mat, 1);
         ItemMeta meta = item.getItemMeta();
 
-        // Setup item lore and display name
         Objects.requireNonNull(meta).setDisplayName(home.getName());
 
         List<String> lore = new ArrayList<>();
-        if (home.getDescription() != null) lore.add(home.getDescription());
 
-        if (showManageHint) {
-            String hint = ChatColor.translateAlternateColorCodes('&', ConfigUtil.getConfig().getString("manageHomeHint", defaultManageHomeHint));
-
-            // An empty hint in the config is how a server turns the line off.
-            if (!hint.trim().isEmpty()) lore.add(hint);
+        // Home description
+        if (home.getDescription() != null && !home.getDescription().trim().isEmpty()) {
+            lore.add(ChatColor.GRAY + home.getDescription());
         }
 
-        if (!lore.isEmpty()) meta.setLore(lore);
+        // World name
+        org.bukkit.World world = Bukkit.getWorld(UUID.fromString(home.getWorld()));
+        String worldName = world != null ? world.getName() : "Unknown";
+
+        lore.add(ChatColor.GRAY + "World: " + ChatColor.WHITE + worldName);
+
+        // Home coordinates
+        lore.add(ChatColor.GRAY + "X: " + ChatColor.WHITE + (int) Math.floor(home.getX())
+                + ChatColor.GRAY + "  Y: " + ChatColor.WHITE + (int) Math.floor(home.getY())
+                + ChatColor.GRAY + "  Z: " + ChatColor.WHITE + (int) Math.floor(home.getZ()));
+
+        // Management hint
+        if (showManageHint) {
+            String hint = ChatColor.translateAlternateColorCodes(
+                    '&',
+                    ConfigUtil.getConfig().getString("manageHomeHint", defaultManageHomeHint)
+            );
+
+            if (!hint.trim().isEmpty()) {
+                lore.add(hint);
+            }
+        }
+
+        meta.setLore(lore);
 
         // Persist the home to the item
         NamespacedKey homeKey = new NamespacedKey(SetHomesTwo.instance(), "home");
         meta.getPersistentDataContainer().set(homeKey, new PersistentHome(), home);
 
-        // Apply item meta
         item.setItemMeta(meta);
 
         return item;
@@ -188,50 +186,39 @@ public class HomesGui implements GuiScreen {
         ItemStack clickedItem = event.getCurrentItem();
         NamespacedKey homeKey = new NamespacedKey(SetHomesTwo.instance(), "home");
 
-        // Guard for user actually clicking item.
         if (clickedItem == null || clickedItem.getType().isAir() || clickedItem.getItemMeta() == null) return;
 
         Player player = (Player) event.getWhoClicked();
 
-        // Guard to check if item is actually home destination
         if (!clickedItem.getItemMeta().getPersistentDataContainer().has(homeKey, new PersistentHome())) {
             Material backPageMaterial = Material.matchMaterial(ConfigUtil.getConfig().getString("previousPageItem", defaultBackPageMaterial));
             Material nextPageMaterial = Material.matchMaterial(ConfigUtil.getConfig().getString("nextPageItem", defaultNextPageMaterial));
 
-            // Guard to check if item is pagination material
             if (!(clickedItem.getType().equals(backPageMaterial) || clickedItem.getType().equals(nextPageMaterial)))
                 return;
 
             UsageCounters counters = SetHomesTwo.instance().getUsageCounters();
 
-            // Move to prev page
             if (clickedItem.getType().equals(backPageMaterial)) {
                 currentPage--;
                 counters.increment(UsageCounters.Family.GUI_ACTION, UsageCounters.GUI_PAGE_PREVIOUS);
             }
 
-            // Move to next page
             if (clickedItem.getType().equals(nextPageMaterial)) {
                 currentPage++;
                 counters.increment(UsageCounters.Family.GUI_ACTION, UsageCounters.GUI_PAGE_NEXT);
             }
 
-            // Display new inv state to player
             this.displayInventory(player);
             return;
         }
 
         ItemMeta clickedItemMeta = clickedItem.getItemMeta();
 
-        // Attempt to get the home from the clicked item
         Home home = clickedItemMeta.getPersistentDataContainer().get(homeKey, new PersistentHome());
 
-        // The home object was not retrievable via item meta
         if (home == null) return;
 
-        // Right-click opens management, left-click teleports. Management is only
-        // offered on the viewer's own list; the admin view of another player's
-        // homes falls through to teleport behavior on any click.
         if (event.isRightClick() && isOwnList) {
             if (!player.hasPermission("sh2.manage-homes")) return;
 
@@ -252,7 +239,6 @@ public class HomesGui implements GuiScreen {
 
         SetHomesTwo.instance().getUsageCounters().increment(UsageCounters.Family.GUI_ACTION, UsageCounters.GUI_TELEPORT);
 
-        // Teleport player to home
         home.teleport(player);
     }
 }
