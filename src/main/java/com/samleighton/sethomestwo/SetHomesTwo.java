@@ -1,3 +1,4 @@
+
 package com.samleighton.sethomestwo;
 
 import com.samleighton.sethomestwo.commands.*;
@@ -11,6 +12,7 @@ import com.samleighton.sethomestwo.events.PlayerJoin;
 import com.samleighton.sethomestwo.events.PlayerLeave;
 import com.samleighton.sethomestwo.events.PlayerMoveWhileTeleporting;
 import com.samleighton.sethomestwo.events.RightClickHomeItem;
+import com.samleighton.sethomestwo.events.InventoryGuiListener;
 import com.samleighton.sethomestwo.gui.GuiSession;
 import com.samleighton.sethomestwo.gui.HomesGui;
 import com.samleighton.sethomestwo.importers.PendingV1Import;
@@ -290,6 +292,9 @@ public class SetHomesTwo extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new RightClickHomeItem(this), this);
         getServer().getPluginManager().registerEvents(new PlayerMoveWhileTeleporting(), this);
         getServer().getPluginManager().registerEvents(new CommandUsageListener(this), this);
+
+        // Handles clicks and drags in the homes GUI, including the home icon menu.
+        getServer().getPluginManager().registerEvents(new InventoryGuiListener(this), this);
     }
 
     /**
