@@ -1,3 +1,4 @@
+
 package com.samleighton.sethomestwo.commands;
 
 import com.samleighton.sethomestwo.dao.Dao;
@@ -61,14 +62,10 @@ public class CreateHome implements CommandExecutor {
             return true;
         }
 
-        // Extract parameters from command arguments. A bare command is the v1
-        // form, naming the home rather than erroring.
+        // Extract parameters from command arguments
         String homeName = HomeNameValidator.normalise(
                 args.length < 1 ? HomesUtil.DEFAULT_HOME_NAME : args[0]);
 
-        // The same shape rules the GUI rename applies. A double space yields an
-        // empty first argument, and an empty name leaves a home that no command
-        // can address, so none can delete it either.
         int maxNameLength = ConfigUtil.getConfig().getInt("maxHomeNameLength", 32);
 
         switch (HomeNameValidator.validate(homeName, maxNameLength)) {
@@ -103,8 +100,6 @@ public class CreateHome implements CommandExecutor {
             }
         }
 
-        // An argument 2 that names no item is description text, not an error, so
-        // that the v1 form "/sethome base my main base" still works.
         if (mat == null) mat = defaultHomeItem();
 
         String material = mat.name();
@@ -138,6 +133,9 @@ public class CreateHome implements CommandExecutor {
             return true;
         }
 
+        // Close the open menu after successfully creating the home
+        player.closeInventory();
+
         String message = ConfigUtil.getConfig().getString("homeCreated", UserSuccess.HOME_CREATED.getValue());
         ChatUtils.sendSuccess(player, String.format(message, homeName, material));
         return true;
@@ -157,7 +155,6 @@ public class CreateHome implements CommandExecutor {
                 maxHomesAllowed = ConfigUtil.getConfig().getInt("maxHomes", -1);
                 break;
             case "groups":
-                // LuckPerms is a soft dependency; without it group limits cannot be resolved
                 if (!Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) {
                     Bukkit.getLogger().warning("maxHomesType is 'groups' but LuckPerms is not installed. Max homes limit will not be enforced.");
                     break;
@@ -186,9 +183,7 @@ public class CreateHome implements CommandExecutor {
     }
 
     /**
-     * The icon a home takes when none is given. A configured value that names no
-     * item falls back to white wool, because a non-item material stored as an
-     * icon makes HomesGui throw when it builds the ItemStack.
+     * The icon a home takes when none is given.
      */
     private static Material defaultHomeItem() {
         Material configured = Material.matchMaterial(
